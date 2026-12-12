@@ -1,0 +1,20 @@
+# Baysoz Probelattice - Baysöz Labs <baysozlabs@proton.me>
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.sarif
+probelattice.json
+.DS_Store
+.idea/
+.vscode/

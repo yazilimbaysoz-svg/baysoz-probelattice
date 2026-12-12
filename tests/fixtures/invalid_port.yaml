@@ -1,0 +1,31 @@
+# Baysoz Probelattice adversarial fixture - out-of-range port.
+# Baysöz Labs <baysozlabs@proton.me>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: badport
+  namespace: prod
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: badport
+  template:
+    metadata:
+      labels:
+        app: badport
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: badport
+          image: ghcr.io/example/badport:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 70000
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3

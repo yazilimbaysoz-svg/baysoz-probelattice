@@ -1,0 +1,50 @@
+# Baysoz Probelattice adversarial fixture - startup successThreshold.
+# Baysöz Labs <baysozlabs@proton.me>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booter
+  namespace: prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: booter
+  template:
+    metadata:
+      labels:
+        app: booter
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: booter
+          image: ghcr.io/example/booter:4.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          startupProbe:
+            httpGet:
+              path: /startz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 30
+            successThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3

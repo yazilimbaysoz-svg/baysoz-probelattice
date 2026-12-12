@@ -1,0 +1,63 @@
+# CI for Baysoz Probelattice - Baysöz Labs <baysozlabs@proton.me>
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+
+      - name: Create environment and install
+        run: |
+          uv venv
+          uv pip install -e .
+          uv pip install pytest ruff semgrep
+
+      - name: Unit and end-to-end tests
+        run: uv run pytest -q
+
+      - name: Lint
+        run: uv run ruff check --select E,F,W,S,B .
+
+      - name: Semgrep security gate
+        run: uv run semgrep --config p/default --error .
+
+      - name: CLI smoke - version and clean manifest
+        run: |
+          uv run probelattice --version
+          uv run probelattice tests/fixtures/valid_clean.yaml --no-color
+
+      - name: Adversarial smoke - SARIF artifact
+        if: always()
+        run: |
+          uv run probelattice tests/fixtures/restart_loop.yaml --format sarif \
+            --fail-on none -o probelattice-adversarial.sarif
+
+      - name: Upload SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: probelattice-sarif-${{ matrix.python }}
+          path: probelattice-adversarial.sarif
+          if-no-files-found: ignore

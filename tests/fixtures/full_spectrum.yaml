@@ -1,0 +1,453 @@
+# Supreme Grand Jury Tribunal - adversarial probe-lifecycle manifest.
+# Baysöz Labs <baysozlabs@proton.me>
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: jury
+spec:
+  selector:
+    app: noprobe
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bad-target
+  namespace: jury
+spec:
+  selector:
+    app: named
+  ports:
+    - name: web
+      port: 80
+      targetPort: web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zero-target
+  namespace: jury
+spec:
+  selector:
+    app: noprobe
+  ports:
+    - name: http
+      port: 80
+      targetPort: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: a-restart
+  namespace: jury
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: restart
+  template:
+    metadata:
+      labels:
+        app: restart
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: api
+          image: example/api:1
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: b-named
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: named
+  template:
+    metadata:
+      labels:
+        app: named
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: api
+          image: example/named:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 3
+            successThreshold: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: c-combo
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: combo
+  template:
+    metadata:
+      labels:
+        app: combo
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: cascade
+          image: example/cascade:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/deep?db=1
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+        - name: identical
+          image: example/identical:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: d-aggressive
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aggressive
+  template:
+    metadata:
+      labels:
+        app: aggressive
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: edge
+          image: example/edge:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 2
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: e-exec
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: exec
+  template:
+    metadata:
+      labels:
+        app: exec
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: example/worker:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -h 127.0.0.1 ping"]
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: f-unknown
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: unknown
+  template:
+    metadata:
+      labels:
+        app: unknown
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: ghost
+          image: example/ghost:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: g-invalidport
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invalidport
+  template:
+    metadata:
+      labels:
+        app: invalidport
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: badport
+          image: example/badport:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: 70000
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: h-noprobe
+  namespace: jury
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: noprobe
+  template:
+    metadata:
+      labels:
+        app: noprobe
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: web
+          image: example/web:1
+          ports:
+            - name: http
+              containerPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: i-invalidtiming
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invalidtiming
+  template:
+    metadata:
+      labels:
+        app: invalidtiming
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: broken
+          image: example/broken:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: -1
+            periodSeconds: 0
+            timeoutSeconds: 0
+            failureThreshold: 0
+            successThreshold: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: j-startupdelayed
+  namespace: jury
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: startupdelayed
+  template:
+    metadata:
+      labels:
+        app: startupdelayed
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: booter
+          image: example/booter:1
+          ports:
+            - name: http
+              containerPort: 8080
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          startupProbe:
+            httpGet:
+              path: /startz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
